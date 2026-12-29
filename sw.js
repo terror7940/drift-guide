@@ -1,10 +1,10 @@
 /* 선상 표류·선진입 가이드 service worker — network-first */
-const CACHE_NAME = 'drift-guide-v1';
+const CACHE_NAME = 'drift-guide-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './app.js',
+  './style.css?v=3',
+  './app.js?v=3',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -40,14 +40,14 @@ self.addEventListener('fetch', (event) => {
   // 지도 타일·폰트는 캐시하지 않음
   if (url.hostname === 'tiles.openfreemap.org') return;
 
-  // 같은 출처 + 라이브러리 CDN: network-first, 실패 시 캐시
+  // 같은 출처 + 라이브러리 CDN: network-first(HTTP 캐시 건너뛰고 재검증), 실패 시 캐시
   event.respondWith(
-    fetch(req).then((res) => {
+    fetch(req, { cache: 'no-cache' }).then((res) => {
       if (res && res.ok && (url.origin === self.location.origin || url.hostname === 'cdn.jsdelivr.net')) {
         const copy = res.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
       }
       return res;
-    }).catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html')))
   );
 });
