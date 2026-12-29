@@ -539,7 +539,10 @@
     var W = box.clientWidth, H = box.clientHeight;
     var bp = map.project([state.boat.lng, state.boat.lat]);
     var ox = bp.x, oy = bp.y;
-    var uiRects = uiRectsLocal();
+    // 라벨 좌표계는 배 중심 기준 → UI 버튼 사각형도 같은 좌표계로 옮겨 비교
+    var uiRects = uiRectsLocal().map(function (u) {
+      return { x0: u.x0 - ox, y0: u.y0 - oy, x1: u.x1 - ox, y1: u.y1 - oy, w: u.w, h: u.h };
+    });
 
     // boat heading
     boatGraphicEl.style.transform = 'translate(-50%,-50%) rotate(' + c.heading.toFixed(1) + 'deg)';
