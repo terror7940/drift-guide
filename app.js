@@ -41,7 +41,11 @@
     loading: true,
     loadError: null,
     initialised: false,
-    reqId: 0
+    reqId: 0,
+    realtime: true,      // 기본으로 실시간(지금) 모드
+    rt: null,            // Open-Meteo current 스냅샷
+    fetchedAt: null,     // 마지막으로 불러온 시각
+    gpsOn: false
   };
 
   // ---------------------------------------------------------------- helpers
@@ -81,6 +85,7 @@
   var portSelectEl, portTagEl, dateSegEl, chipsEl, playBtnEl, playIconEl, pauseIconEl;
   var cardNoEl, cardYesEl, miniBoat1El, miniBoat2El, cardWindArrow1El, cardWindArrow2El;
   var modalEl, modalTitleEl, modalBodyEl, hintEl;
+  var liveBadgeEl, liveBadgeTextEl, liveMetaEl, nowBtnEl, refreshBtnEl, gpsBtnEl, toastEl, windSubEl;
 
   function buildStyle() {
     return {
@@ -172,22 +177,27 @@
 
   function fetchWeather(lat, lng) {
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) + '&longitude=' + lng.toFixed(4) +
-      '&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=ms&timezone=Asia%2FSeoul&forecast_days=' + FORECAST_DAYS;
+      '&hourly=wind_speed_10m,wind_direction_10m' +
+      '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m' +
+      '&wind_speed_unit=ms&timezone=Asia%2FSeoul&forecast_days=' + FORECAST_DAYS;
     return getJSON(url).then(function (d) {
-      return { times: d.hourly.time, speed: d.hourly.wind_speed_10m, dir: d.hourly.wind_direction_10m };
+      return { times: d.hourly.time, speed: d.hourly.wind_speed_10m, dir: d.hourly.wind_direction_10m, current: d.current || null };
     });
   }
 
   function fetchMarine(lat, lng) {
     var url = 'https://marine-api.open-meteo.com/v1/marine?latitude=' + lat.toFixed(4) + '&longitude=' + lng.toFixed(4) +
-      '&hourly=ocean_current_velocity,ocean_current_direction,wave_height,sea_level_height_msl&timezone=Asia%2FSeoul&forecast_days=' + FORECAST_DAYS;
+      '&hourly=ocean_current_velocity,ocean_current_direction,wave_height,sea_level_height_msl' +
+      '&current=ocean_current_velocity,ocean_current_direction,wave_height,sea_level_height_msl' +
+      '&timezone=Asia%2FSeoul&forecast_days=' + FORECAST_DAYS;
     return getJSON(url).then(function (d) {
       return {
         times: d.hourly.time,
         vel: d.hourly.ocean_current_velocity,   // km/h (Open-Meteo Marine 기본 단위)
         dir: d.hourly.ocean_current_direction,  // ° 흘러가는 방향 (0=북, 90=동)
         wave: d.hourly.wave_height,
-        sea: d.hourly.sea_level_height_msl
+        sea: d.hourly.sea_level_height_msl,
+        current: d.current || null
       };
     });
   }
@@ -220,6 +230,7 @@
     var id = ++state.reqId;
     state.loading = true;
     if (state.weather) statusLineEl.textContent = '불러오는 중…';
+    if (refreshBtnEl) refreshBtnEl.classList.add('spinning');
     var lat = state.boat.lat, lng = state.boat.lng;
     return Promise.all([fetchWeather(lat, lng), fetchMarine(lat, lng), fetchGrid(lat, lng)]).then(function (res) {
       if (id !== state.reqId) return;
@@ -228,10 +239,13 @@
       state.grid = res[2];
       state.loading = false;
       state.loadError = null;
+      state.fetchedAt = new Date();
+      if (refreshBtnEl) refreshBtnEl.classList.remove('spinning');
       onDataLoaded();
     }).catch(function (err) {
       if (id !== state.reqId) return;
       state.loading = false;
+      if (refreshBtnEl) refreshBtnEl.classList.remove('spinning');
       state.loadError = (err && err.message) || '네트워크 오류';
       showLoadError();
     });
@@ -250,18 +264,81 @@
     var times = state.weather.times, seen = {}, dates = [];
     times.forEach(function (t) { var dstr = t.slice(0, 10); if (!seen[dstr]) { seen[dstr] = true; dates.push(dstr); } });
     state.dates = dates;
+    state.rt = buildRt();
     if (!state.initialised) {
       state.initialised = true;
-      var k = kstNow();
-      var di = dates.indexOf(k.date);
-      state.dateIdx = di >= 0 ? di : 0;
-      state.hour = clamp(k.hour, 0, 23);
+      syncNowSelection();
     }
+    if (state.realtime) syncNowSelection();
     state.dateIdx = clamp(state.dateIdx, 0, Math.max(0, dates.length - 1));
     buildDateSeg();
     buildChips();
     render();
     resetFlowParticles();
+  }
+
+  // ---------------------------------------------------------------- realtime (current)
+  function numOrNull(v) { return (v == null || !isFinite(v)) ? null : +v; }
+
+  function parseHourlyIdx(t) {
+    if (!t || !state.weather || !state.weather.times) return null;
+    var i = state.weather.times.indexOf(t.slice(0, 13) + ':00');
+    return i >= 0 ? i : null;
+  }
+
+  function buildRt() {
+    var wc = (state.weather && state.weather.current) || null;
+    var mc = (state.marine && state.marine.current) || null;
+    var rt = {
+      time: null, interval: null,
+      windSpeed: null, windFrom: null, windGust: null, temp: null,
+      curKmh: null, curDir: null, wave: null, sea: null,
+      tide: null, hourlyIdx: null
+    };
+    if (wc) {
+      rt.time = wc.time || null;
+      rt.interval = wc.interval || null;
+      rt.windSpeed = numOrNull(wc.wind_speed_10m);
+      rt.windFrom = numOrNull(wc.wind_direction_10m);
+      rt.windGust = numOrNull(wc.wind_gusts_10m);
+      rt.temp = numOrNull(wc.temperature_2m);
+    }
+    if (mc) {
+      rt.time = rt.time || mc.time || null;
+      rt.interval = rt.interval || mc.interval || null;
+      rt.curKmh = numOrNull(mc.ocean_current_velocity);
+      rt.curDir = numOrNull(mc.ocean_current_direction);
+      rt.wave = numOrNull(mc.wave_height);
+      rt.sea = numOrNull(mc.sea_level_height_msl);
+    }
+    var idx = parseHourlyIdx(rt.time);
+    if (idx == null) {
+      var k = kstNow();
+      idx = parseHourlyIdx(k.date + 'T' + pad2(k.hour) + ':00');
+    }
+    // current 값이 비어 있으면 그 시각의 hourly 값으로 대신
+    if (idx != null) {
+      if (rt.windSpeed == null && state.weather.speed[idx] != null) rt.windSpeed = state.weather.speed[idx];
+      if (rt.windFrom == null && state.weather.dir[idx] != null) rt.windFrom = state.weather.dir[idx];
+      if (rt.curKmh == null && state.marine.vel[idx] != null) rt.curKmh = state.marine.vel[idx];
+      if (rt.curDir == null && state.marine.dir[idx] != null) rt.curDir = state.marine.dir[idx];
+      if (rt.sea == null && state.marine.sea[idx] != null) rt.sea = state.marine.sea[idx];
+      if (rt.wave == null && state.marine.wave[idx] != null) rt.wave = state.marine.wave[idx];
+    }
+    rt.hourlyIdx = idx;
+    if (rt.sea != null) rt.tide = tideFrom(state.marine.sea, rt.sea, rt.curKmh, idx);
+    return rt;
+  }
+
+  function syncNowSelection() {
+    var k = kstNow();
+    var rtH = state.rt && state.rt.time ? parseInt(state.rt.time.slice(11, 13), 10) : NaN;
+    var dateStr = state.rt && state.rt.time ? state.rt.time.slice(0, 10) : k.date;
+    var h = isFinite(rtH) ? rtH : k.hour;
+    var di = state.dates.indexOf(dateStr);
+    if (di < 0) di = state.dates.indexOf(k.date);
+    state.dateIdx = di >= 0 ? di : 0;
+    state.hour = clamp(h, 0, 23);
   }
 
   // ---------------------------------------------------------------- compute
@@ -270,11 +347,9 @@
     return clamp(state.dateIdx * 24 + state.hour, 0, maxI);
   }
 
-  function tideState(idx) {
-    var sl = state.marine.sea;
-    if (!sl || sl[idx] == null) return null;
-    var cur = sl[idx], prev = sl[idx - 1], next = sl[idx + 1];
-    var curSpeed = state.marine.vel[idx];
+  function tideFrom(sl, cur, curSpeed, idx) {
+    if (!sl || cur == null) return null;
+    var prev = sl[idx - 1], next = sl[idx + 1];
     if (curSpeed != null && curSpeed < 0.45) return '정조';
     if (prev != null && next != null) {
       if ((cur - prev) >= 0 && (next - cur) <= 0) return '정조'; // 고조 무렵
@@ -290,15 +365,20 @@
     return '정조';
   }
 
-  function computeAt(idx, spangka) {
-    var w = state.weather, m = state.marine;
-    var windSpeed = w.speed[idx] == null ? 0 : w.speed[idx];
-    var windFrom = w.dir[idx] == null ? 0 : w.dir[idx];
+  function tideState(idx) {
+    var sl = state.marine.sea;
+    if (!sl || sl[idx] == null) return null;
+    return tideFrom(sl, sl[idx], state.marine.vel[idx], idx);
+  }
+
+  function computeCore(o) {
+    var windSpeed = o.windSpeed == null ? 0 : o.windSpeed;
+    var windFrom = o.windFrom == null ? 0 : o.windFrom;
     var windTo = norm360(windFrom + 180);
     var wU = windSpeed * Math.sin(d2r(windTo));
     var wV = windSpeed * Math.cos(d2r(windTo));
 
-    var curKmh = m.vel[idx], curDir = m.dir[idx];
+    var curKmh = o.curKmh, curDir = o.curDir;
     var hasCurrent = curKmh != null && curDir != null && isFinite(curKmh) && isFinite(curDir);
     var cU = 0, cV = 0;
     if (hasCurrent) {
@@ -306,20 +386,23 @@
       cU = ms * Math.sin(d2r(curDir)); // 조류 방향 = 흘러가는 방향
       cV = ms * Math.cos(d2r(curDir));
     }
-    var k = spangka ? LEEWAY_SPANGKA : LEEWAY_NO_SPANGKA;
+    var k = o.spangka ? LEEWAY_SPANGKA : LEEWAY_NO_SPANGKA;
     var dU = cU + k * wU, dV = cV + k * wV; // m/s
     var driftMs = Math.sqrt(dU * dU + dV * dV);
     var driftKmh = driftMs * 3.6;
     var driftBearing = bearingOf(dU, dV);
-    var heading = windSpeed >= 0.4 ? (spangka ? windFrom : windTo) : (driftMs >= 0.08 ? driftBearing : (spangka ? windFrom : windTo));
+    var heading = windSpeed >= 0.4 ? (o.spangka ? windFrom : windTo) : (driftMs >= 0.08 ? driftBearing : (o.spangka ? windFrom : windTo));
     var rel = norm360(driftBearing - heading);
     var sectorIdx = Math.round(rel / 45) % 8;
     var hasDrift = driftKmh >= 0.3;
     return {
-      idx: idx,
+      idx: o.idx,
+      realtime: !!o.realtime,
       windSpeed: windSpeed,
       windFrom: windFrom,
       windTo: windTo,
+      windGust: o.windGust == null ? null : o.windGust,
+      temp: o.temp == null ? null : o.temp,
       curKmh: hasCurrent ? curKmh : null,
       curDir: hasCurrent ? curDir : null,
       hasCurrent: hasCurrent,
@@ -330,8 +413,39 @@
       sectorIdx: sectorIdx,
       sector: hasDrift ? SECTORS[sectorIdx] : '—',
       hasDrift: hasDrift,
-      tide: hasCurrent ? tideState(idx) : null
+      tide: o.tide || null
     };
+  }
+
+  function computeAt(idx, spangka) {
+    var w = state.weather, m = state.marine;
+    return computeCore({
+      idx: idx,
+      realtime: false,
+      spangka: spangka,
+      windSpeed: w.speed[idx] == null ? 0 : w.speed[idx],
+      windFrom: w.dir[idx] == null ? 0 : w.dir[idx],
+      curKmh: m.vel[idx],
+      curDir: m.dir[idx],
+      tide: tideState(idx)
+    });
+  }
+
+  function computeCurrent(spangka) {
+    var rt = state.rt;
+    if (!rt) return null;
+    return computeCore({
+      idx: rt.hourlyIdx != null ? rt.hourlyIdx : curIdx(),
+      realtime: true,
+      spangka: spangka,
+      windSpeed: rt.windSpeed == null ? 0 : rt.windSpeed,
+      windFrom: rt.windFrom == null ? 0 : rt.windFrom,
+      windGust: rt.windGust,
+      temp: rt.temp,
+      curKmh: rt.curKmh,
+      curDir: rt.curDir,
+      tide: rt.tide
+    });
   }
 
   function stabilityText(c) {
@@ -347,19 +461,47 @@
   // ---------------------------------------------------------------- render
   function render() {
     if (!state.weather || !state.marine) return;
-    var c = computeAt(curIdx(), state.spangka);
+    var c = (state.realtime && state.rt) ? computeCurrent(state.spangka) : computeAt(curIdx(), state.spangka);
+    if (!c) return;
     state.calc = c;
     renderCompass(c);
+    renderLiveBar(c);
     renderSheet(c);
     renderOverlay(c);
     renderCards(c);
     updateChipSelection();
   }
 
+  function hm(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+
+  function renderLiveBar(c) {
+    if (!liveBadgeEl) return;
+    var on = !!state.realtime;
+    liveBadgeEl.classList.toggle('forecast', !on);
+    liveBadgeTextEl.textContent = on ? '실시간' : '예보';
+    var fetched = state.fetchedAt ? hm(state.fetchedAt) : null;
+    var meta;
+    if (on) {
+      var dt = state.rt && state.rt.time ? state.rt.time.slice(11, 16) : null;
+      meta = dt ? dt + ' 기준' : '자료 시각 확인 중';
+      if (fetched) meta += ' · 조회 ' + fetched;
+    } else {
+      var dl = DATE_LABELS[state.dateIdx] || (state.dates[state.dateIdx] || '').slice(5);
+      meta = dl + ' ' + pad2(state.hour) + ':00 예보';
+      if (fetched) meta += ' · 조회 ' + fetched;
+    }
+    liveMetaEl.textContent = meta;
+    nowBtnEl.classList.toggle('active', on);
+  }
+
   function renderCompass(c) {
     compassArrowEl.setAttribute('transform', 'rotate(' + c.windTo.toFixed(1) + ' 50 50)');
     if (c.windSpeed < 0.3) windMainEl.textContent = '바람 거의 없음';
     else windMainEl.textContent = windName8(c.windFrom) + ' ' + c.windSpeed.toFixed(1) + 'm/s';
+    if (windSubEl) {
+      var gust = (c.realtime && c.windGust != null) ? ' · 돌풍 ' + c.windGust.toFixed(1) + 'm/s' : '';
+      windSubEl.textContent = (c.realtime ? '실시간 바람' : '바람 예보') + gust;
+    }
   }
 
   // places the pill centred at local (lcX, lcY) with clamping; returns the placed rect (local coords)
@@ -470,10 +612,16 @@
 
   function renderSheet(c) {
     var distKm = haversine(state.port.lat, state.port.lng, state.boat.lat, state.boat.lng) / 1000;
-    var parts = [pad2(state.hour) + ':00'];
+    var parts = [];
+    if (c.realtime) {
+      var hmNow = state.rt && state.rt.time ? state.rt.time.slice(11, 16) : null;
+      parts.push(hmNow ? '지금 ' + hmNow : '지금');
+    } else {
+      parts.push(pad2(state.hour) + ':00');
+    }
     if (c.tide) parts.push(c.tide);
     else parts.push('조류 자료 없음(바람만 반영)');
-    parts.push('내가 옮긴 자리 기준');
+    parts.push(state.gpsOn ? '내 위치(GPS) 기준' : '내가 옮긴 자리 기준');
     parts.push('항구에서 약 ' + distKm.toFixed(1) + 'km');
     statusLineEl.classList.remove('error');
     statusLineEl.textContent = parts.join(' · ');
@@ -703,6 +851,7 @@
 
   function setDate(di) {
     if (di < 0 || di >= state.dates.length) return;
+    state.realtime = false;
     state.dateIdx = di;
     updateDateSeg();
     buildChips();
@@ -710,6 +859,7 @@
     updateChipSelection(true);
   }
   function setHour(h, fromPlay) {
+    state.realtime = false;
     state.hour = clamp(h, 0, 23);
     render();
     updateChipSelection(!fromPlay);
@@ -725,6 +875,7 @@
   function togglePlaying() {
     if (state.playing) { stopPlaying(); return; }
     hideHint();
+    if (state.realtime) { state.realtime = false; render(); }
     state.playing = true;
     playIconEl.style.display = 'none';
     pauseIconEl.style.display = '';
@@ -733,6 +884,87 @@
       render();
       updateChipSelection(true);
     }, 1100);
+  }
+
+  // 지금(실시간)으로 돌아가기 + 수동 새로고침
+  function goNow(forceRefresh) {
+    hideHint();
+    stopPlaying();
+    state.realtime = true;
+    if (state.rt) syncNowSelection();
+    updateDateSeg();
+    buildChips();
+    render();
+    updateChipSelection(true);
+    if (forceRefresh !== false) loadData();
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 3200);
+  }
+
+  // GPS 실시간 추적 (내 위치 따라가기)
+  var gpsWatchId = null;
+  var gpsLastFetch = null;
+  function setGpsLabel() {
+    if (!gpsBtnEl) return;
+    gpsBtnEl.classList.toggle('active', !!state.gpsOn);
+    gpsBtnEl.setAttribute('aria-pressed', state.gpsOn ? 'true' : 'false');
+    gpsBtnEl.textContent = state.gpsOn ? '📍 내 위치 켜짐' : '📍 내 위치';
+  }
+  function stopGps() {
+    if (gpsWatchId != null && navigator.geolocation) {
+      try { navigator.geolocation.clearWatch(gpsWatchId); } catch (e) {}
+    }
+    gpsWatchId = null;
+    gpsLastFetch = null;
+    state.gpsOn = false;
+    setGpsLabel();
+  }
+  function startGps() {
+    if (!('geolocation' in navigator) || !navigator.geolocation) {
+      toast('이 브라우저는 위치 기능을 지원하지 않아요');
+      return;
+    }
+    state.gpsOn = true;
+    setGpsLabel();
+    toast('내 위치를 따라가요. 위치 권한을 허용해 주세요');
+    try {
+      gpsWatchId = navigator.geolocation.watchPosition(function (pos) {
+        if (!state.gpsOn) return;
+        var lat = pos.coords.latitude, lng = pos.coords.longitude;
+        state.boat = { lat: lat, lng: lng };
+        positionBoat();
+        if (map) {
+          var p = map.project([lng, lat]);
+          var box = map.getContainer();
+          if (p.x < 40 || p.x > box.clientWidth - 40 || p.y < 40 || p.y > box.clientHeight - 40) {
+            map.easeTo({ center: [lng, lat], duration: 600 });
+          }
+        }
+        if (state.calc) renderSheet(state.calc);
+        var moved = gpsLastFetch ? haversine(gpsLastFetch.lat, gpsLastFetch.lng, lat, lng) : Infinity;
+        if (!gpsLastFetch || moved >= 250) {
+          gpsLastFetch = { lat: lat, lng: lng };
+          loadData();
+        }
+      }, function (err) {
+        var msg = '위치를 가져오지 못했어요';
+        if (err && err.code === 1) msg = '위치 권한이 거부됐어요. 브라우저 설정에서 위치를 허용해 주세요';
+        else if (err && err.code === 2) msg = '지금 위치를 찾을 수 없어요';
+        else if (err && err.code === 3) msg = '위치 확인 시간이 너무 오래 걸려요. 다시 눌러 주세요';
+        stopGps();
+        toast(msg);
+      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    } catch (e) {
+      stopGps();
+      toast('위치 추적을 시작하지 못했어요');
+    }
   }
 
   // boat dragging
@@ -840,6 +1072,11 @@
   function infoHTML() {
     return '' +
       '<div class="info-block">' +
+        '<h3>실시간(지금) 모드</h3>' +
+        '<p>앱을 열면 바로 <b>실시간 모드</b>로 시작해요. Open-Meteo의 15분 간격 갱신 수치모델 <b>current</b> 자료(바람·돌풍·기온·조류·파고·해수면)를 받아 지금 시각 기준으로 계산합니다. 실시간 모드에서는 10분마다 자동으로 다시 불러오고, 다른 날짜·시간을 보다가도 <b>지금</b> 버튼 한 번으로 바로 돌아와요.</p>' +
+        '<div class="warn">실시간 모드는 Open-Meteo의 15분 간격 갱신 수치모델 <b>current</b> 자료를 쓰며, 국립해양조사원·기상청 부이 실측 관측값(개인 API 키 필요)이 <b>아닙니다</b>.</div>' +
+      '</div>' +
+      '<div class="info-block">' +
         '<h3>바람</h3>' +
         '<p>Open-Meteo 날씨 예보의 지상 10m 바람을 씁니다. “동풍 5.8m/s”는 동쪽에서 서쪽으로 부는 바람이란 뜻이고, 나침반 화살표는 바람이 <b>불어가는 쪽</b>을 가리킵니다.</p>' +
       '</div>' +
@@ -870,6 +1107,21 @@
   }
 
   // ---------------------------------------------------------------- init
+  function applyParams() {
+    var q;
+    try { q = new URLSearchParams(window.location.search); } catch (e) { return; }
+    if (q.get('embed') === '1' || q.get('embed') === 'true') document.body.classList.add('embed');
+    var lat = parseFloat(q.get('lat')), lng = parseFloat(q.get('lon'));
+    var name = (q.get('name') || '').trim();
+    if (isFinite(lat) && isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      PORTS = PORTS.filter(function (p) { return p.id !== 'custom'; });
+      var custom = { id: 'custom', name: name || '전달받은 위치', lat: lat, lng: lng, boat: { lat: lat, lng: lng } };
+      PORTS.push(custom);
+      state.port = custom;
+      state.boat = { lat: lat, lng: lng };
+    }
+  }
+
   function fillPortSelect() {
     portSelectEl.innerHTML = '';
     PORTS.forEach(function (p) {
@@ -936,6 +1188,13 @@
     modalEl.addEventListener('click', function (e) {
       if (e.target.closest('[data-close]')) closeModal();
     });
+
+    nowBtnEl.addEventListener('click', function () { goNow(true); });
+    refreshBtnEl.addEventListener('click', function () { hideHint(); loadData(); });
+    gpsBtnEl.addEventListener('click', function () {
+      if (state.gpsOn) { stopGps(); toast('내 위치 추적을 껐어요'); }
+      else startGps();
+    });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modalEl.hidden) closeModal(); });
 
     statusLineEl.addEventListener('click', function () {
@@ -966,11 +1225,16 @@
     cardWindArrow1El = $id('cardWindArrow1'); cardWindArrow2El = $id('cardWindArrow2');
     modalEl = $id('modal'); modalTitleEl = $id('modalTitle'); modalBodyEl = $id('modalBody');
     hintEl = $id('hint');
+    liveBadgeEl = $id('liveBadge'); liveBadgeTextEl = $id('liveBadgeText'); liveMetaEl = $id('liveMeta');
+    nowBtnEl = $id('nowBtn'); refreshBtnEl = $id('refreshBtn'); gpsBtnEl = $id('gpsBtn');
+    toastEl = $id('toast'); windSubEl = $id('windSub');
 
+    applyParams();
     fillPortSelect();
     portTagEl.textContent = state.port.name;
     bindUI();
     bindBoatDrag();
+    setGpsLabel();
 
     if (!initMap()) return;
 
@@ -1003,6 +1267,15 @@
       setupCanvas();
     });
     loadData();
+
+    // 실시간 모드 10분 자동 갱신 (탭이 백그라운드면 건너뜀)
+    setInterval(function () {
+      if (state.realtime && !document.hidden && !state.loading) loadData();
+    }, 10 * 60 * 1000);
+    // 탭을 다시 열면 실시간 모드일 때 즉시 갱신
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && state.realtime) loadData();
+    });
 
     setTimeout(hideHint, 7000);
 

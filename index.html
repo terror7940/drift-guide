@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://api.open-meteo.com">
 <link rel="preconnect" href="https://marine-api.open-meteo.com">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.1.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -102,7 +102,7 @@
       </div>
       <div class="wind-info">
         <div class="wind-main" id="windMain">불러오는 중…</div>
-        <div class="wind-sub">바람 예보</div>
+        <div class="wind-sub" id="windSub">바람 예보</div>
       </div>
     </div>
 
@@ -120,12 +120,19 @@
       <button id="zoomOut" aria-label="축소">−</button>
     </div>
 
+    <button id="gpsBtn" class="glass-btn gps-btn" aria-pressed="false">📍 내 위치</button>
     <button id="resetBtn" class="glass-btn">처음 자리로</button>
     <div id="hint" class="hint">지도를 누르거나 배를 끌어서 자리를 옮겨 보세요</div>
     <div class="maplib-attr">© OpenMapTiles © OpenStreetMap contributors</div>
   </div>
 
   <section id="sheet">
+    <div class="live-bar" id="liveBar">
+      <span class="live-badge" id="liveBadge"><span class="live-dot"></span><span id="liveBadgeText">실시간</span></span>
+      <span class="live-meta" id="liveMeta">불러오는 중…</span>
+      <button type="button" class="live-btn now-btn active" id="nowBtn" aria-label="실시간 지금으로 돌아가기">지금</button>
+      <button type="button" class="live-btn refresh-btn" id="refreshBtn" aria-label="지금 새로고침">↻</button>
+    </div>
     <div id="statusLine" class="status-line">자료를 불러오는 중…</div>
     <h1 id="title" class="title">배가 어디로 흘러가는지 계산 중…</h1>
     <div id="subLine" class="sub-line"><span class="dot"></span><span id="subText">잠시만요</span></div>
@@ -165,9 +172,11 @@
       <button id="openHourly" class="link-btn">시간별로 보기</button>
       <button id="openInfo" class="link-btn accent">이 자료는 뭔가요?</button>
     </div>
-    <div class="footnote">예보로 계산 · 실제와 다를 수 있어요</div>
+    <div class="footnote">15분 간격 수치모델 자료로 계산 · 실제와 다를 수 있어요</div>
   </section>
 </div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <!-- modal -->
 <div id="modal" class="modal" hidden>
@@ -182,6 +191,6 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.1.0/dist/maplibre-gl.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
