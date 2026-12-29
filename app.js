@@ -9,8 +9,8 @@
   var PORTS = [
     { id: 'gunsan',    name: '군산 비응항',    lat: 35.9367, lng: 126.5290, boat: { lat: 35.936, lng: 126.429 } },
     { id: 'yeosu',     name: '여수 국동항',    lat: 34.7270, lng: 127.7264, boat: { lat: 34.678, lng: 127.720 } },
-    { id: 'tongyeong', name: '통영 국치항',    lat: 34.8343, lng: 128.3920, boat: { lat: 34.786, lng: 128.385 } },
-    { id: 'nokdong',   name: '고흥 녹동항',    lat: 34.5257, lng: 127.1350, boat: { lat: 34.478, lng: 127.128 } },
+    { id: 'tongyeong', name: '통영 국치항',    lat: 34.8343, lng: 128.3920, boat: { lat: 34.786, lng: 128.376 } },
+    { id: 'nokdong',   name: '고흥 녹동항',    lat: 34.5257, lng: 127.1350, boat: { lat: 34.462, lng: 127.143 } },
     { id: 'yeongmok',  name: '태안 영목항',    lat: 36.3988, lng: 126.4269, boat: { lat: 36.352, lng: 126.392 } },
     { id: 'ocheon',    name: '보령 오천항',    lat: 36.4396, lng: 126.5194, boat: { lat: 36.392, lng: 126.478 } },
     { id: 'incheon',   name: '인천 연안부두',  lat: 37.4510, lng: 126.6010, boat: { lat: 37.394, lng: 126.545 } },

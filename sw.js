@@ -1,10 +1,10 @@
 /* 선상 표류·선진입 가이드 service worker — network-first */
-const CACHE_NAME = 'drift-guide-v4';
+const CACHE_NAME = 'drift-guide-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=5',
-  './app.js?v=5',
+  './style.css?v=6',
+  './app.js?v=6',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
