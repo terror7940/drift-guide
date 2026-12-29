@@ -426,39 +426,37 @@
     // entry ring sits on the hull edge, in the actual drift direction
     entryRingEl.setAttribute('transform', 'translate(' + (dx * r0).toFixed(1) + ' ' + (dy * r0).toFixed(1) + ')');
 
-    // entry pill: beside the ring, avoiding the boat and the four side pills
-    var ew = entryPillEl.offsetWidth || 110, eh = entryPillEl.offsetHeight || 26;
-    var cands = [-1, 1].map(function (s) {
-      return { x: dx * r0 + px * s * 60 + dx * 12, y: dy * r0 + py * s * 60 + dy * 12 };
+    // entry pill: beside the arrow line, as close to the ring as possible without hitting the boat or other labels
+    var ew = entryPillEl.offsetWidth || 117, eh = entryPillEl.offsetHeight || 29;
+    var bestE = null, bestEScore = Infinity;
+    [16, 52, 88, 124].forEach(function (t) {
+      [1, -1].forEach(function (s) {
+        var cx = dx * (r0 + t) + px * s * 38, cy = dy * (r0 + t) + py * s * 38;
+        var rect = pillRect(cx, cy, ew, eh);
+        var sc = t * 0.08;
+        if (!rectFits(rect, W, H, ox, oy)) sc += 60;
+        if (Math.sqrt(cx * cx + cy * cy) < 66) sc += 100;
+        for (var i = 0; i < sideRects.length; i++) { if (rectHit(rect, sideRects[i], 4)) sc += 30; }
+        if (sc < bestEScore) { bestEScore = sc; bestE = { x: cx, y: cy }; }
+      });
     });
-    var chosenEntry = null;
-    for (var a = 0; a < cands.length; a++) {
-      var cr = pillRect(cands[a].x, cands[a].y, ew, eh);
-      if (!rectFits(cr, W, H, ox, oy)) continue;
-      if (Math.sqrt(cands[a].x * cands[a].x + cands[a].y * cands[a].y) < 66) continue;
-      var hit = false;
-      for (var b = 0; b < sideRects.length; b++) { if (rectHit(cr, sideRects[b], 3)) { hit = true; break; } }
-      if (hit) continue;
-      chosenEntry = cands[a];
-      break;
-    }
-    if (!chosenEntry) chosenEntry = cands[0];
-    placePill(entryPillEl, chosenEntry.x, chosenEntry.y, W, H, ox, oy);
+    var eRect = placePill(entryPillEl, bestE.x, bestE.y, W, H, ox, oy);
 
-    // drift pill: to one side of the arrow tip (prefer the higher side, fully inside the map)
-    var dw = driftPillEl.offsetWidth || 140, dh = driftPillEl.offsetHeight || 26;
-    var dCands = [
-      { x: x2 + dx * 10 + px * 36, y: y2 + dy * 10 + py * 36 },
-      { x: x2 + dx * 10 - px * 36, y: y2 + dy * 10 - py * 36 }
-    ];
-    var f0 = rectFits(pillRect(dCands[0].x, dCands[0].y, dw, dh), W, H, ox, oy);
-    var f1 = rectFits(pillRect(dCands[1].x, dCands[1].y, dw, dh), W, H, ox, oy);
-    var pickDrift;
-    if (f0 && f1) pickDrift = dCands[0].y <= dCands[1].y ? dCands[0] : dCands[1];
-    else if (f0) pickDrift = dCands[0];
-    else if (f1) pickDrift = dCands[1];
-    else pickDrift = dCands[0].y <= dCands[1].y ? dCands[0] : dCands[1];
-    placePill(driftPillEl, pickDrift.x, pickDrift.y, W, H, ox, oy);
+    // drift pill: beside the arrow tip, preferring a side that is free and higher on screen
+    var dw = driftPillEl.offsetWidth || 130, dh = driftPillEl.offsetHeight || 25;
+    var bestD = null, bestDScore = Infinity;
+    [10, 2].forEach(function (fwd) {
+      [1, -1].forEach(function (s) {
+        var cx = x2 + dx * fwd + px * s * 36, cy = y2 + dy * fwd + py * s * 36;
+        var rect = pillRect(cx, cy, dw, dh);
+        var sc = (cy + 600) / 100;
+        if (!rectFits(rect, W, H, ox, oy)) sc += 60;
+        for (var i = 0; i < sideRects.length; i++) { if (rectHit(rect, sideRects[i], 4)) sc += 30; }
+        if (rectHit(rect, eRect, 4)) sc += 30;
+        if (sc < bestDScore) { bestDScore = sc; bestD = { x: cx, y: cy }; }
+      });
+    });
+    placePill(driftPillEl, bestD.x, bestD.y, W, H, ox, oy);
   }
 
   function setLine(el, x1, y1, x2, y2) {
