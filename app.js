@@ -428,6 +428,7 @@
 
     // entry pill: beside the arrow line, as close to the ring as possible without hitting the boat or other labels
     var ew = entryPillEl.offsetWidth || 117, eh = entryPillEl.offsetHeight || 29;
+    var tipRect = pillRect(x2, y2, 46, 36);
     var bestE = null, bestEScore = Infinity;
     [16, 52, 88, 124].forEach(function (t) {
       [1, -1].forEach(function (s) {
@@ -436,6 +437,7 @@
         var sc = t * 0.08;
         if (!rectFits(rect, W, H, ox, oy)) sc += 60;
         if (Math.sqrt(cx * cx + cy * cy) < 66) sc += 100;
+        if (rectHit(rect, tipRect, 2)) sc += 30;
         for (var i = 0; i < sideRects.length; i++) { if (rectHit(rect, sideRects[i], 4)) sc += 30; }
         if (sc < bestEScore) { bestEScore = sc; bestE = { x: cx, y: cy }; }
       });
