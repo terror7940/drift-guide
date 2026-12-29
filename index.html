@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>선상 표류·선진입 가이드</title>
+<meta name="description" content="바람과 조류로 배가 흘러가는 방향과 선진입 위치를 계산하는 선상 낚시 가이드">
+<meta name="theme-color" content="#0a1c2e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="표류가이드">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="preconnect" href="https://api.open-meteo.com">
+<link rel="preconnect" href="https://marine-api.open-meteo.com">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.1.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- shared boat graphic (top view, bow up) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="boatShape">
+      <path d="M60 4 C76 10 91 36 96 72 L100 132 L100 222 C100 258 84 286 60 296 C36 286 20 258 20 222 L20 132 L24 72 C29 36 44 10 60 4 Z" fill="#f2f7fc" stroke="#aebfd2" stroke-width="4"/>
+      <path d="M60 20 C71 26 82 46 86 76 L89 132 L89 220 C89 249 77 270 60 279 C43 270 31 249 31 220 L31 132 L34 76 C38 46 49 26 60 20 Z" fill="#dfe8f1"/>
+      <rect x="49" y="44" width="22" height="30" rx="6" fill="#cdd9e6" stroke="#a5b7c9" stroke-width="2"/>
+      <line x1="60" y1="48" x2="60" y2="70" stroke="#a5b7c9" stroke-width="2"/>
+      <path d="M60 12 C66 22 68 34 68 42" fill="none" stroke="#9fb3c6" stroke-width="2.5" stroke-linecap="round"/>
+      <rect x="38" y="90" width="44" height="72" rx="9" fill="#fbfdff" stroke="#9fb3c6" stroke-width="2.5"/>
+      <rect x="46" y="98" width="28" height="18" rx="3" fill="#183651"/>
+      <rect x="46" y="120" width="28" height="18" rx="3" fill="#183651"/>
+      <rect x="44" y="84" width="32" height="7" rx="3.5" fill="#c9d6e3"/>
+      <circle cx="34" cy="176" r="3.2" fill="#8fa5ba"/><circle cx="34" cy="190" r="3.2" fill="#8fa5ba"/>
+      <circle cx="86" cy="176" r="3.2" fill="#8fa5ba"/><circle cx="86" cy="190" r="3.2" fill="#8fa5ba"/>
+      <rect x="45" y="206" width="30" height="34" rx="5" fill="#cdd9e6" stroke="#a5b7c9" stroke-width="2"/>
+      <line x1="45" y1="223" x2="75" y2="223" stroke="#a5b7c9" stroke-width="2"/>
+      <rect x="46" y="258" width="28" height="14" rx="4" fill="#b7c7d8"/>
+      <rect x="27" y="108" width="6" height="12" rx="2" fill="#3b9dff"/>
+      <rect x="87" y="108" width="6" height="24" rx="2" fill="#3b9dff"/>
+    </g>
+  </defs>
+</svg>
+
+<div id="app">
+  <div id="map">
+    <canvas id="flowCanvas" aria-hidden="true"></canvas>
+
+    <div id="boatLayer" aria-hidden="true">
+      <div id="portAnchor">
+        <span class="port-dot"></span><span class="port-name" id="portTag">군산 비응항</span>
+      </div>
+      <div id="anchor">
+        <svg id="arrowSvg" viewBox="-170 -170 340 340" aria-hidden="true">
+          <g id="driftArrow">
+            <line id="arrowShaftOuter" stroke="#eaf5ff" stroke-width="16" stroke-linecap="round"/>
+            <line id="arrowShaft" stroke="#3b9dff" stroke-width="11" stroke-linecap="round"/>
+            <path id="arrowHeadOuter" fill="#eaf5ff"/>
+            <path id="arrowHead" fill="#3b9dff"/>
+          </g>
+          <g id="entryRing">
+            <circle r="11" fill="#3b9dff" stroke="#ffffff" stroke-width="3"/>
+            <circle r="3.6" fill="#ffffff"/>
+          </g>
+        </svg>
+        <div id="boatGraphic" title="배를 끌어 옮길 수 있어요">
+          <svg viewBox="0 0 120 300"><use href="#boatShape"/></svg>
+        </div>
+        <div class="pill side-pill" id="pBow">선수</div>
+        <div class="pill side-pill" id="pStbd">우현</div>
+        <div class="pill side-pill" id="pPort">좌현</div>
+        <div class="pill side-pill" id="pStern">선미</div>
+        <div class="pill drift-pill" id="driftPill">흘러가는 방향</div>
+        <div class="pill entry-pill" id="entryPill">선진입</div>
+      </div>
+    </div>
+
+    <!-- top-left wind compass -->
+    <div class="compass-card" id="compassCard">
+      <div class="compass">
+        <span class="north">북</span>
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="45" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.30)" stroke-width="2"/>
+          <g stroke="rgba(255,255,255,0.28)" stroke-width="1.6">
+            <line x1="50" y1="7" x2="50" y2="15"/>
+            <line x1="93" y1="50" x2="85" y2="50"/>
+            <line x1="50" y1="93" x2="50" y2="85"/>
+            <line x1="7" y1="50" x2="15" y2="50"/>
+            <line x1="80.4" y1="19.6" x2="74.8" y2="25.2"/>
+            <line x1="80.4" y1="80.4" x2="74.8" y2="74.8"/>
+            <line x1="19.6" y1="80.4" x2="25.2" y2="74.8"/>
+            <line x1="19.6" y1="19.6" x2="25.2" y2="25.2"/>
+          </g>
+          <g id="compassArrow">
+            <rect x="44.5" y="36" width="11" height="42" rx="5.5" fill="#ffffff"/>
+            <path d="M50 14 L67 42 L33 42 Z" fill="#ffffff"/>
+          </g>
+        </svg>
+      </div>
+      <div class="wind-info">
+        <div class="wind-main" id="windMain">불러오는 중…</div>
+        <div class="wind-sub">바람 예보</div>
+      </div>
+    </div>
+
+    <!-- top-right controls -->
+    <div class="top-right">
+      <div class="select-wrap">
+        <select id="portSelect" aria-label="항구 선택"></select>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="date-seg" id="dateSeg" role="tablist" aria-label="날짜 선택"></div>
+    </div>
+
+    <div class="zoom-ctrl">
+      <button id="zoomIn" aria-label="확대">+</button>
+      <button id="zoomOut" aria-label="축소">−</button>
+    </div>
+
+    <button id="resetBtn" class="glass-btn">처음 자리로</button>
+    <div id="hint" class="hint">지도를 누르거나 배를 끌어서 자리를 옮겨 보세요</div>
+    <div class="maplib-attr">© OpenMapTiles © OpenStreetMap contributors</div>
+  </div>
+
+  <section id="sheet">
+    <div id="statusLine" class="status-line">자료를 불러오는 중…</div>
+    <h1 id="title" class="title">배가 어디로 흘러가는지 계산 중…</h1>
+    <div id="subLine" class="sub-line"><span class="dot"></span><span id="subText">잠시만요</span></div>
+
+    <div class="play-row">
+      <button id="playBtn" class="play-btn" aria-label="시간별 재생">
+        <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="#fff"/></svg>
+        <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><rect x="7" y="5.5" width="3.6" height="13" rx="1.2" fill="#fff"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.2" fill="#fff"/></svg>
+      </button>
+      <div id="chips" class="chips" role="listbox" aria-label="시간별 선진입"></div>
+    </div>
+
+    <div class="cards">
+      <button class="card" id="cardNo" type="button" aria-pressed="true">
+        <div class="card-top">
+          <span class="wind-tag">바람
+            <svg viewBox="0 0 40 16" aria-hidden="true"><g id="cardWindArrow1"><path d="M2 8 H30 M24 3 L31 8 L24 13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+          </span>
+          <div class="mini-boat-wrap"><svg class="mini-boat" id="miniBoat1" viewBox="0 0 120 300"><use href="#boatShape"/></svg></div>
+        </div>
+        <div class="card-main"><span class="check">✓</span> 스팽카 없음</div>
+        <div class="card-sub">선미로 바람을 받아요</div>
+      </button>
+      <button class="card" id="cardYes" type="button" aria-pressed="false">
+        <div class="card-top">
+          <span class="wind-tag">바람
+            <svg viewBox="0 0 40 16" aria-hidden="true"><g id="cardWindArrow2"><path d="M2 8 H30 M24 3 L31 8 L24 13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+          </span>
+          <div class="mini-boat-wrap"><svg class="mini-boat" id="miniBoat2" viewBox="0 0 120 300"><use href="#boatShape"/></svg></div>
+        </div>
+        <div class="card-main"><span class="check">✓</span> 스팽카 있음</div>
+        <div class="card-sub">선수로 바람을 받아요</div>
+      </button>
+    </div>
+
+    <div class="sheet-links">
+      <button id="openHourly" class="link-btn">시간별로 보기</button>
+      <button id="openInfo" class="link-btn accent">이 자료는 뭔가요?</button>
+    </div>
+    <div class="footnote">예보로 계산 · 실제와 다를 수 있어요</div>
+  </section>
+</div>
+
+<!-- modal -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-backdrop" data-close="1"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div class="modal-title" id="modalTitle">시간별로 보기</div>
+      <button class="modal-close" data-close="1" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.1.0/dist/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

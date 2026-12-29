@@ -1,0 +1,17 @@
+{
+  "name": "선상 표류·선진입 가이드",
+  "short_name": "표류가이드",
+  "description": "바람과 조류로 배가 흘러가는 방향과 선진입 위치를 계산하는 선상 낚시 가이드",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a1c2e",
+  "theme_color": "#0a1c2e",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
