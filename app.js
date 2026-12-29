@@ -90,16 +90,16 @@
         om: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }
       },
       layers: [
-        { id: 'bg', type: 'background', paint: { 'background-color': '#1b3a2b' } },
+        { id: 'bg', type: 'background', paint: { 'background-color': '#234a38' } },
         { id: 'landuse', type: 'fill', source: 'om', 'source-layer': 'landuse',
           filter: ['all', ['match', ['geometry-type'], ['MultiPolygon', 'Polygon'], true, false]],
-          paint: { 'fill-color': '#21422f', 'fill-opacity': 0.85 } },
+          paint: { 'fill-color': '#2a5340', 'fill-opacity': 0.85 } },
         { id: 'landcover', type: 'fill', source: 'om', 'source-layer': 'landcover',
           filter: ['all', ['match', ['geometry-type'], ['MultiPolygon', 'Polygon'], true, false]],
-          paint: { 'fill-color': '#1e3d2c', 'fill-opacity': 0.75 } },
+          paint: { 'fill-color': '#28503c', 'fill-opacity': 0.8 } },
         { id: 'water', type: 'fill', source: 'om', 'source-layer': 'water',
           filter: ['all', ['match', ['geometry-type'], ['MultiPolygon', 'Polygon'], true, false], ['!=', ['get', 'brunnel'], 'tunnel']],
-          paint: { 'fill-color': '#0c3350', 'fill-antialias': false } },
+          paint: { 'fill-color': '#0c3350', 'fill-outline-color': '#4a86a0', 'fill-antialias': false } },
         { id: 'waterway', type: 'line', source: 'om', 'source-layer': 'waterway',
           paint: { 'line-color': '#124263', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 14, 2.2] } },
         { id: 'boundary_state', type: 'line', source: 'om', 'source-layer': 'boundary',
@@ -382,10 +382,10 @@
 
     var rad = d2r(c.heading), fx = Math.sin(rad), fy = -Math.cos(rad); // forward on screen
     var rx = Math.cos(rad), ry = Math.sin(rad);                         // starboard on screen
-    placePill(pBowEl, fx * 66, fy * 66, W, H, ox, oy);
-    placePill(pSternEl, -fx * 66, -fy * 66, W, H, ox, oy);
-    placePill(pStbdEl, rx * 38, ry * 38, W, H, ox, oy);
-    placePill(pPortEl, -rx * 38, -ry * 38, W, H, ox, oy);
+    placePill(pBowEl, fx * 80, fy * 80, W, H, ox, oy);
+    placePill(pSternEl, -fx * 80, -fy * 80, W, H, ox, oy);
+    placePill(pStbdEl, rx * 46, ry * 46, W, H, ox, oy);
+    placePill(pPortEl, -rx * 46, -ry * 46, W, H, ox, oy);
 
     if (!c.hasDrift) {
       driftArrowEl.style.display = 'none';
@@ -401,8 +401,8 @@
 
     var dr = d2r(c.driftBearing), dx = Math.sin(dr), dy = -Math.cos(dr);
     var px = -dy, py = dx; // arrow's right-hand side
-    var r0 = 30;
-    var len = clamp(42 + c.driftKmh * 14, 42, 128);
+    var r0 = 40;
+    var len = clamp(54 + c.driftKmh * 16, 54, 142);
     var x1 = dx * r0, y1 = dy * r0;
     var x2 = dx * (r0 + len), y2 = dy * (r0 + len);
     var headLen = 20, headHalf = 12;
@@ -417,15 +417,15 @@
     arrowHeadOuterEl.setAttribute('d', headD);
 
     // entry ring sits on the hull edge, in the actual drift direction
-    entryRingEl.setAttribute('transform', 'translate(' + (dx * 31).toFixed(1) + ' ' + (dy * 31).toFixed(1) + ')');
+    entryRingEl.setAttribute('transform', 'translate(' + (dx * 32).toFixed(1) + ' ' + (dy * 32).toFixed(1) + ')');
 
     // entry pill beside the ring (shifted to arrow's right side)
-    var ex = dx * 31 + px * 26 + dx * 16;
-    var ey = dy * 31 + py * 26 + dy * 16;
+    var ex = dx * 32 + px * 38 + dx * 22;
+    var ey = dy * 32 + py * 38 + dy * 22;
     placePill(entryPillEl, ex, ey, W, H, ox, oy);
 
     // drift pill just above the arrow tip
-    placePill(driftPillEl, x2 + px * 18, y2 + py * 18, W, H, ox, oy);
+    placePill(driftPillEl, x2 + dx * 16, y2 + dy * 16 - 26, W, H, ox, oy);
   }
 
   function setLine(el, x1, y1, x2, y2) {
@@ -575,15 +575,15 @@
   function drawFlowArrow(ctx, x, y, u, v, sp, alpha) {
     if (alpha <= 0.01) return;
     var ang = Math.atan2(-v, u);
-    var t = clamp(sp / 10, 0, 1);
+    var t = clamp(sp / 8, 0, 1);
     var r = Math.round(104 + (255 - 104) * t);
     var g = Math.round(224 + (214 - 224) * t);
     var b = Math.round(142 + (90 - 142) * t);
-    var len = 8 + Math.min(sp, 12) * 1.35;
+    var len = 9 + Math.min(sp, 12) * 1.65;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(ang);
-    ctx.globalAlpha = alpha * 0.92;
+    ctx.globalAlpha = alpha * 0.95;
     ctx.strokeStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
     ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
     ctx.lineWidth = 2.1;
