@@ -517,12 +517,29 @@
   function rectHit(a, b, m) { return !(a.x1 + m < b.x0 || b.x1 + m < a.x0 || a.y1 + m < b.y0 || b.y1 + m < a.y0); }
   function rectFits(r, W, H, ox, oy) { return (ox + r.x0 >= 4 && ox + r.x1 <= W - 4 && oy + r.y0 >= 4 && oy + r.y1 <= H - 4); }
 
+  // 지도 위에 떠 있는 버튼·카드(나침반, 항구 선택, 확대·축소, 내 위치, 처음 자리로)는 라벨이 가리지 않게
+  function uiRectsLocal() {
+    if (!map) return [];
+    var box = map.getContainer();
+    var base = box.getBoundingClientRect();
+    var out = [];
+    ['.compass-card', '.top-right', '.zoom-ctrl', '#gpsBtn', '#resetBtn'].forEach(function (sel) {
+      var el = box.querySelector(sel);
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      out.push({ x0: r.left - base.left - 4, y0: r.top - base.top - 4, x1: r.right - base.left + 4, y1: r.bottom - base.top + 4, w: r.width + 8, h: r.height + 8 });
+    });
+    return out;
+  }
+
   function renderOverlay(c) {
     if (!map) return;
     var box = map.getContainer();
     var W = box.clientWidth, H = box.clientHeight;
     var bp = map.project([state.boat.lng, state.boat.lat]);
     var ox = bp.x, oy = bp.y;
+    var uiRects = uiRectsLocal();
 
     // boat heading
     boatGraphicEl.style.transform = 'translate(-50%,-50%) rotate(' + c.heading.toFixed(1) + 'deg)';
@@ -581,6 +598,7 @@
         if (Math.sqrt(cx * cx + cy * cy) < 66) sc += 100;
         if (rectHit(rect, tipRect, 2)) sc += 30;
         for (var i = 0; i < sideRects.length; i++) { if (rectHit(rect, sideRects[i], 4)) sc += 30; }
+        for (var u = 0; u < uiRects.length; u++) { if (rectHit(rect, uiRects[u], 0)) sc += 70; }
         if (sc < bestEScore) { bestEScore = sc; bestE = { x: cx, y: cy }; }
       });
     });
@@ -597,6 +615,7 @@
         if (!rectFits(rect, W, H, ox, oy)) sc += 60;
         for (var i = 0; i < sideRects.length; i++) { if (rectHit(rect, sideRects[i], 4)) sc += 30; }
         if (rectHit(rect, eRect, 4)) sc += 30;
+        for (var u = 0; u < uiRects.length; u++) { if (rectHit(rect, uiRects[u], 0)) sc += 70; }
         if (sc < bestDScore) { bestDScore = sc; bestD = { x: cx, y: cy }; }
       });
     });
