@@ -54,11 +54,14 @@
         <span class="port-dot"></span><span class="port-name" id="portTag">군산 비응항</span>
       </div>
       <div id="anchor">
+        <div id="boatGraphic" title="배를 끌어 옮길 수 있어요">
+          <svg viewBox="0 0 120 300"><use href="#boatShape"/></svg>
+        </div>
         <svg id="arrowSvg" viewBox="-170 -170 340 340" aria-hidden="true">
           <g id="driftArrow">
             <line id="arrowShaftOuter" stroke="#eaf5ff" stroke-width="16" stroke-linecap="round"/>
             <line id="arrowShaft" stroke="#3b9dff" stroke-width="11" stroke-linecap="round"/>
-            <path id="arrowHeadOuter" fill="#eaf5ff"/>
+            <path id="arrowHeadOuter" fill="#3b9dff" stroke="#eaf5ff" stroke-width="5" stroke-linejoin="round"/>
             <path id="arrowHead" fill="#3b9dff"/>
           </g>
           <g id="entryRing">
@@ -66,9 +69,6 @@
             <circle r="3.6" fill="#ffffff"/>
           </g>
         </svg>
-        <div id="boatGraphic" title="배를 끌어 옮길 수 있어요">
-          <svg viewBox="0 0 120 300"><use href="#boatShape"/></svg>
-        </div>
         <div class="pill side-pill" id="pBow">선수</div>
         <div class="pill side-pill" id="pStbd">우현</div>
         <div class="pill side-pill" id="pPort">좌현</div>

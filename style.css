@@ -74,7 +74,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .date-seg button{font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:999px;color:#a7bdd4;line-height:1}
 .date-seg button.active{background:#2f8df5;color:#fff}
 
-.zoom-ctrl{position:absolute;right:12px;top:44%;z-index:6;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;
+.zoom-ctrl{position:absolute;right:12px;bottom:34px;z-index:6;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;
   background:rgba(10,27,45,.88);border:1px solid rgba(255,255,255,.12);box-shadow:0 4px 12px rgba(0,0,0,.35)}
 .zoom-ctrl button{width:40px;height:40px;font-size:22px;font-weight:500;color:#dce9f8;line-height:1}
 .zoom-ctrl button + button{border-top:1px solid rgba(255,255,255,.1)}

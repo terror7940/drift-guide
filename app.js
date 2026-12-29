@@ -129,7 +129,7 @@
         container: 'map',
         style: buildStyle(),
         center: [state.boat.lng, state.boat.lat],
-        zoom: 10.3,
+        zoom: 9.6,
         minZoom: 7,
         maxZoom: 15,
         attributionControl: false,
@@ -350,8 +350,8 @@
     var c = computeAt(curIdx(), state.spangka);
     state.calc = c;
     renderCompass(c);
-    renderOverlay(c);
     renderSheet(c);
+    renderOverlay(c);
     renderCards(c);
     updateChipSelection();
   }
@@ -362,13 +362,18 @@
     else windMainEl.textContent = windName8(c.windFrom) + ' ' + c.windSpeed.toFixed(1) + 'm/s';
   }
 
+  // places the pill centred at local (lcX, lcY) with clamping; returns the placed rect (local coords)
   function placePill(el, lcX, lcY, mapW, mapH, ox, oy) {
     var w = el.offsetWidth, h = el.offsetHeight;
     if (!w) w = 40;
     var sx = clamp(ox + lcX - w / 2, 6, Math.max(6, mapW - w - 6));
     var sy = clamp(oy + lcY - h / 2, 6, Math.max(6, mapH - h - 6));
     el.style.transform = 'translate(' + (sx - ox).toFixed(1) + 'px,' + (sy - oy).toFixed(1) + 'px)';
+    return { x0: sx - ox, y0: sy - oy, x1: sx - ox + w, y1: sy - oy + h, w: w, h: h };
   }
+  function pillRect(cx, cy, w, h) { return { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2, w: w, h: h }; }
+  function rectHit(a, b, m) { return !(a.x1 + m < b.x0 || b.x1 + m < a.x0 || a.y1 + m < b.y0 || b.y1 + m < a.y0); }
+  function rectFits(r, W, H, ox, oy) { return (ox + r.x0 >= 4 && ox + r.x1 <= W - 4 && oy + r.y0 >= 4 && oy + r.y1 <= H - 4); }
 
   function renderOverlay(c) {
     if (!map) return;
@@ -382,10 +387,12 @@
 
     var rad = d2r(c.heading), fx = Math.sin(rad), fy = -Math.cos(rad); // forward on screen
     var rx = Math.cos(rad), ry = Math.sin(rad);                         // starboard on screen
-    placePill(pBowEl, fx * 80, fy * 80, W, H, ox, oy);
-    placePill(pSternEl, -fx * 80, -fy * 80, W, H, ox, oy);
-    placePill(pStbdEl, rx * 46, ry * 46, W, H, ox, oy);
-    placePill(pPortEl, -rx * 46, -ry * 46, W, H, ox, oy);
+    var sideRects = [
+      placePill(pBowEl, fx * 80, fy * 80, W, H, ox, oy),
+      placePill(pSternEl, -fx * 80, -fy * 80, W, H, ox, oy),
+      placePill(pStbdEl, rx * 46, ry * 46, W, H, ox, oy),
+      placePill(pPortEl, -rx * 46, -ry * 46, W, H, ox, oy)
+    ];
 
     if (!c.hasDrift) {
       driftArrowEl.style.display = 'none';
@@ -401,7 +408,7 @@
 
     var dr = d2r(c.driftBearing), dx = Math.sin(dr), dy = -Math.cos(dr);
     var px = -dy, py = dx; // arrow's right-hand side
-    var r0 = 40;
+    var r0 = 32;
     var len = clamp(54 + c.driftKmh * 16, 54, 142);
     var x1 = dx * r0, y1 = dy * r0;
     var x2 = dx * (r0 + len), y2 = dy * (r0 + len);
@@ -417,15 +424,41 @@
     arrowHeadOuterEl.setAttribute('d', headD);
 
     // entry ring sits on the hull edge, in the actual drift direction
-    entryRingEl.setAttribute('transform', 'translate(' + (dx * 32).toFixed(1) + ' ' + (dy * 32).toFixed(1) + ')');
+    entryRingEl.setAttribute('transform', 'translate(' + (dx * r0).toFixed(1) + ' ' + (dy * r0).toFixed(1) + ')');
 
-    // entry pill beside the ring (shifted to arrow's right side)
-    var ex = dx * 32 + px * 38 + dx * 22;
-    var ey = dy * 32 + py * 38 + dy * 22;
-    placePill(entryPillEl, ex, ey, W, H, ox, oy);
+    // entry pill: beside the ring, avoiding the boat and the four side pills
+    var ew = entryPillEl.offsetWidth || 110, eh = entryPillEl.offsetHeight || 26;
+    var cands = [-1, 1].map(function (s) {
+      return { x: dx * r0 + px * s * 60 + dx * 12, y: dy * r0 + py * s * 60 + dy * 12 };
+    });
+    var chosenEntry = null;
+    for (var a = 0; a < cands.length; a++) {
+      var cr = pillRect(cands[a].x, cands[a].y, ew, eh);
+      if (!rectFits(cr, W, H, ox, oy)) continue;
+      if (Math.sqrt(cands[a].x * cands[a].x + cands[a].y * cands[a].y) < 66) continue;
+      var hit = false;
+      for (var b = 0; b < sideRects.length; b++) { if (rectHit(cr, sideRects[b], 3)) { hit = true; break; } }
+      if (hit) continue;
+      chosenEntry = cands[a];
+      break;
+    }
+    if (!chosenEntry) chosenEntry = cands[0];
+    placePill(entryPillEl, chosenEntry.x, chosenEntry.y, W, H, ox, oy);
 
-    // drift pill just above the arrow tip
-    placePill(driftPillEl, x2 + dx * 16, y2 + dy * 16 - 26, W, H, ox, oy);
+    // drift pill: to one side of the arrow tip (prefer the higher side, fully inside the map)
+    var dw = driftPillEl.offsetWidth || 140, dh = driftPillEl.offsetHeight || 26;
+    var dCands = [
+      { x: x2 + dx * 10 + px * 36, y: y2 + dy * 10 + py * 36 },
+      { x: x2 + dx * 10 - px * 36, y: y2 + dy * 10 - py * 36 }
+    ];
+    var f0 = rectFits(pillRect(dCands[0].x, dCands[0].y, dw, dh), W, H, ox, oy);
+    var f1 = rectFits(pillRect(dCands[1].x, dCands[1].y, dw, dh), W, H, ox, oy);
+    var pickDrift;
+    if (f0 && f1) pickDrift = dCands[0].y <= dCands[1].y ? dCands[0] : dCands[1];
+    else if (f0) pickDrift = dCands[0];
+    else if (f1) pickDrift = dCands[1];
+    else pickDrift = dCands[0].y <= dCands[1].y ? dCands[0] : dCands[1];
+    placePill(driftPillEl, pickDrift.x, pickDrift.y, W, H, ox, oy);
   }
 
   function setLine(el, x1, y1, x2, y2) {
@@ -534,7 +567,7 @@
   }
   function resetFlowParticles() {
     if (!flow.ctx || !flow.W) return;
-    var target = Math.max(30, Math.round(flow.W * flow.H / 2300));
+    var target = Math.max(30, Math.round(flow.W * flow.H / 1900));
     flow.particles = [];
     for (var i = 0; i < target; i++) {
       var p = { lng: 0, lat: 0, age: 0, life: 5 };
@@ -859,7 +892,7 @@
       state.boat = { lat: p.boat.lat, lng: p.boat.lng };
       state.dateIdx = 0;
       portTagEl.textContent = p.name;
-      if (map) map.flyTo({ center: [p.boat.lng, p.boat.lat], zoom: 10.3, speed: 1.2, essential: true });
+      if (map) map.flyTo({ center: [p.boat.lng, p.boat.lat], zoom: 9.6, speed: 1.2, essential: true });
       positionPort(); positionBoat();
       loadData();
     });
@@ -890,7 +923,7 @@
       stopPlaying();
       state.port = PORTS.filter(function (p) { return p.id === state.port.id; })[0] || PORTS[0];
       state.boat = { lat: state.port.boat.lat, lng: state.port.boat.lng };
-      if (map) map.easeTo({ center: [state.boat.lng, state.boat.lat], zoom: Math.max(map.getZoom(), 10.3), duration: 500 });
+      if (map) map.easeTo({ center: [state.boat.lng, state.boat.lat], zoom: Math.max(map.getZoom(), 9.6), duration: 500 });
       positionBoat();
       loadData();
     });
